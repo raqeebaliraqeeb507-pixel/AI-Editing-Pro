@@ -1,0 +1,11 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+pydantic-settings>=2.4
+httpx>=0.27
+anthropic>=0.40
+faster-whisper>=1.0
+PyJWT>=2.8
+
+# Optional: AI background removal (heavy: pulls in onnxruntime and downloads a model on first use)
+# rembg[cpu]>=2.0

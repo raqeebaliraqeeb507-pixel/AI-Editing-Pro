@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "AI Video Studio",
+    "slug": "ai-video-studio",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "aivideostudio",
+    "userInterfaceStyle": "dark",
+    "icon": "./assets/icon.png",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "com.yourco.aivideostudio",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Used for voice commands and voice-to-video prompts.",
+        "NSUserTrackingUsageDescription": "Used to show you more relevant ads."
+      }
+    },
+    "android": {
+      "package": "com.yourco.aivideostudio",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0B0B10"
+      },
+      "permissions": ["RECORD_AUDIO"]
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511",
+          "userTrackingPermission": "This identifier will be used to deliver personalized ads to you."
+        }
+      ],
+      ["expo-av", { "microphonePermission": "Allow $(PRODUCT_NAME) to use the microphone for voice commands." }],
+      ["expo-image-picker", { "photosPermission": "Allow $(PRODUCT_NAME) to access your videos." }],
+      ["expo-media-library", { "savePhotosPermission": "Allow $(PRODUCT_NAME) to save exported videos." }]
+    ],
+    "experiments": { "typedRoutes": true }
+  }
+}

@@ -1,0 +1,107 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ["frontend/**", ".github/workflows/android-apk.yml"]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      # Set these under Settings > Secrets and variables > Actions
+      EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
+      EXPO_PUBLIC_ADMOB_APP_OPEN_ID: ${{ secrets.EXPO_PUBLIC_ADMOB_APP_OPEN_ID }}
+      EXPO_PUBLIC_ADMOB_EXPORT_INTERSTITIAL_ID: ${{ secrets.EXPO_PUBLIC_ADMOB_EXPORT_INTERSTITIAL_ID }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check app logo (assets/icon.png)
+        run: |
+          if [ ! -f assets/icon.png ]; then
+            echo "::error::frontend/assets/icon.png is missing. Add your logo (square PNG, 1024x1024 recommended) and commit it."
+            exit 1
+          fi
+          info="$(file assets/icon.png)"
+          echo "$info"
+          echo "$info" | grep -q "PNG image data" || { echo "::error::assets/icon.png is not a PNG"; exit 1; }
+          dims="$(echo "$info" | grep -oE '[0-9]+ x [0-9]+' | head -1)"
+          w="${dims%% x *}"; h="${dims##* x }"
+          [ "$w" = "$h" ] || { echo "::error::icon.png must be square, found ${w}x${h}"; exit 1; }
+          [ "$w" -ge 512 ] || echo "::warning::icon.png is ${w}px. 1024x1024 is recommended."
+
+      - name: Check build settings
+        run: |
+          if [ -z "$EXPO_PUBLIC_API_URL" ]; then
+            echo "::error::Add the EXPO_PUBLIC_API_URL secret (your deployed backend URL). The emulator default will not work on a real phone."
+            exit 1
+          fi
+          if grep -q "3940256099942544" app.json; then
+            echo "::warning::app.json still uses Google's TEST AdMob app IDs. Replace them before publishing."
+          fi
+          if [ -z "$EXPO_PUBLIC_ADMOB_APP_OPEN_ID" ] || [ -z "$EXPO_PUBLIC_ADMOB_EXPORT_INTERSTITIAL_ID" ]; then
+            echo "::warning::AdMob unit ID secrets are empty, so the build falls back to Google test ads."
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Type-check (reports errors, does not block the build)
+        continue-on-error: true
+        run: npx tsc --noEmit
+
+      - name: Generate native Android project (applies icon.png)
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release APK
+        working-directory: frontend/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      - name: Sign APK with your keystore (optional)
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          KS_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KS_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          IN="$(ls android/app/build/outputs/apk/release/*.apk | head -1)"
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KS_ALIAS" \
+            --ks-pass env:KS_PASS --key-pass env:KEY_PASS \
+            --out android/app/build/outputs/apk/release/ai-video-studio-signed.apk "$IN"
+          "$APKSIGNER" verify android/app/build/outputs/apk/release/ai-video-studio-signed.apk
+          rm -f "$IN" "$RUNNER_TEMP/release.jks"
+
+      - name: Name the APK
+        run: |
+          cd android/app/build/outputs/apk/release
+          src="$(ls *.apk | head -1)"
+          mv "$src" "AI-Video-Studio-${GITHUB_RUN_NUMBER}.apk"
+          ls -lh *.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-video-studio-apk
+          path: frontend/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
