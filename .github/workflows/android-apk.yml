@@ -15,7 +15,9 @@ jobs:
         working-directory: frontend
     env:
       # Set these under Settings > Secrets and variables > Actions
-      EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
+      # Falls back to a placeholder (".invalid" never resolves) so the APK still builds without the secret.
+      EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || 'https://backend-not-configured.invalid' }}
+      HAS_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL != '' }}
       EXPO_PUBLIC_ADMOB_APP_OPEN_ID: ${{ secrets.EXPO_PUBLIC_ADMOB_APP_OPEN_ID }}
       EXPO_PUBLIC_ADMOB_EXPORT_INTERSTITIAL_ID: ${{ secrets.EXPO_PUBLIC_ADMOB_EXPORT_INTERSTITIAL_ID }}
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
@@ -39,9 +41,8 @@ jobs:
 
       - name: Check build settings
         run: |
-          if [ -z "$EXPO_PUBLIC_API_URL" ]; then
-            echo "::error::Add the EXPO_PUBLIC_API_URL secret (your deployed backend URL). The emulator default will not work on a real phone."
-            exit 1
+          if [ "$HAS_API_URL" != "true" ]; then
+            echo "::warning::EXPO_PUBLIC_API_URL secret is not set. Building with a placeholder URL: the app will install and open, but uploads, AI edits and credit checks will fail until you rebuild with your real backend URL."
           fi
           if grep -q "3940256099942544" app.json; then
             echo "::warning::app.json still uses Google's TEST AdMob app IDs. Replace them before publishing."
