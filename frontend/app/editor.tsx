@@ -30,7 +30,7 @@ export default function Editor() {
 
   // Swap the preview whenever the backend returns a new version of the video
   useEffect(() => {
-    if (videoUri) player.replaceAsync({ uri: videoUri }).then(() => player.play());
+    if (videoUri) player.replace({ uri: videoUri }).then(() => player.play());
   }, [videoUri, player]);
 
   // Apply a template once when the editor opens from the gallery
